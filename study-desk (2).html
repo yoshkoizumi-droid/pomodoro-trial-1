@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>locked in or locked out</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  /* Layout: a sticky Pomodoro dial on the left, the study log (form, weekly chart, sessions) on the right.
+     Colour: cool slate neutrals with a tomato accent for focus; teal and indigo mark the two break types. */
+  :root {
+    --bg: #fdfaff;
+    --panel: #ffffff;
+    --wash: #fcf7ff;
+    --ink: #1c2128;
+    --ink-2: #685670;
+    --line: #dde1e7;
+    --grid: #ece8ef;
+    --axis: #cec3d2;
+    --accent: #af8ad9;
+    --teal: #dba8d3;
+    --indigo: #4254c5;
+    --on-mode: #ffffff;
+    --danger: #7d39aa;
+    --font-ui: "Arial", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-num: "Space Grotesk", "Arial", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #fdfaff;
+    --panel: #ffffff;
+    --wash: #fcf7ff;
+    --ink: #1c2128;
+    --ink-2: #685670;
+    --line: #dde1e7;
+    --grid: #ece8ef;
+    --axis: #cec3d2;
+    --accent: #af8ad9;
+    --teal: #edb7e5;
+    --indigo: #4254c5;
+    --on-mode: #ffffff;
+    --danger: #7d39aa;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #101318;
+    --panel: #181c23;
+    --wash: #1e232b;
+    --ink: #eceff3;
+    --ink-2: #9aa5b4;
+    --line: #2a313b;
+    --grid: #252b34;
+    --axis: #3a424e;
+    --accent: #ff7a5c;
+    --teal: #4fd1c0;
+    --indigo: #8e9cff;
+    --on-mode: #10131a;
+    --danger: #ff8a7a;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 var(--font-ui);
+    padding-block: 20px 40px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .shell { max-width: 1120px; margin: 0 auto; }
+  h1, h2, h3, p { margin: 0; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- header ---------- */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand h1 { font: 600 1.35rem/1 var(--font-num); letter-spacing: -0.01em; }
+  .pill { font-size: 12px; color: var(--ink-2); border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 11px; }
+
+  .notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+
+  /* ---------- layout ---------- */
+  .layout { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .layout > * { min-width: 0; }
+  @media (min-width: 881px) { .timer { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); } }
+  @media (max-width: 880px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ---------- buttons & fields ---------- */
+  .btn { height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-weight: 600; font-size: 14px; cursor: pointer; }
+  .btn:hover { background: var(--wash); }
+  .btn.primary { background: var(--mode, var(--accent)); border-color: transparent; color: var(--on-mode); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: .6; cursor: not-allowed; }
+  .btn.small { height: 32px; padding: 0 12px; font-size: 13px; }
+  label, .lab { display: block; font-size: 12px; font-weight: 500; color: var(--ink-2); margin-bottom: 4px; }
+  .hint { font-weight: 400; }
+  input[type="text"], input[type="number"], input[type="date"] {
+    width: 100%; height: 40px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  }
+  input::placeholder { color: var(--ink-2); opacity: .8; }
+  input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--mode, var(--accent)); }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); font-weight: 400; margin: 0; }
+
+  /* ---------- timer ---------- */
+  .timer { --mode: var(--accent); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px 18px 20px; }
+  .timer[data-mode="break"] { --mode: var(--teal); }
+  .tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; background: var(--wash); padding: 4px; border-radius: 12px; }
+  .tab { height: 34px; border: 0; border-radius: 9px; background: transparent; color: var(--ink-2); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .tab[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+  .dial { position: relative; width: min(100%, 260px); margin: 20px auto 14px; aspect-ratio: 1; }
+  .dial svg { width: 100%; height: 100%; display: block; }
+  .track { fill: none; stroke: var(--grid); stroke-width: 10; }
+  .prog { fill: none; stroke: var(--mode); stroke-width: 10; stroke-linecap: round; stroke-dasharray: 728.85; transition: stroke-dashoffset .3s linear; }
+  .dial-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+  .time { font: 600 3.4rem/1 var(--font-num); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .time.small { font-size: 2.5rem; }
+  .round { font-size: 13px; color: var(--ink-2); }
+  .controls { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; margin-top: 14px; }
+  .status { min-height: 1.5em; margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+  .settings { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .settings summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); list-style-position: inside; }
+  .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+  .settings-checks { display: grid; gap: 8px; }
+
+  /* ---------- log ---------- */
+  .log { display: grid; gap: 18px; }
+  .log h2 { font: 600 1.2rem/1.2 var(--font-num); }
+  .add { background: var(--wash); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+  .add-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 160px auto; gap: 10px; align-items: end; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip { height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: 12px; font-weight: 500; cursor: pointer; }
+  .chip:hover { border-color: var(--ink-2); }
+  .msg { font-size: 13px; min-height: 1.4em; color: var(--ink-2); }
+  .msg.err { color: var(--danger); font-weight: 500; }
+  .hint-text { font-size: 12px; color: var(--ink-2); }
+  .linkbtn { background: none; border: 0; padding: 0; font-size: 12px; font-weight: 500; color: var(--ink); text-decoration: underline; cursor: pointer; }
+  input[readonly] { background: var(--wash); font-weight: 600; font-variant-numeric: tabular-nums; cursor: default; }
+  @media (max-width: 720px) {
+    .add-row { grid-template-columns: 1fr 1fr; }
+    .add-row .what, .add-row .go { grid-column: 1 / -1; }
+  }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .stat { padding: 0 14px; border-left: 1px solid var(--line); }
+  .stat:first-child { padding-left: 0; border-left: 0; }
+  .stat .k { font-size: 12px; color: var(--ink-2); }
+  .stat .v { font: 600 1.5rem/1.3 var(--font-num); }
+
+  .chart-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .chart-head h3 { font-size: 15px; font-weight: 600; }
+  .chart-head p { font-size: 12px; color: var(--ink-2); }
+  .seg { display: inline-grid; grid-auto-flow: column; gap: 2px; background: var(--wash); padding: 3px; border-radius: 9px; }
+  .seg button { height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+  .readout { margin-top: 12px; font-size: 13px; min-height: 1.5em; }
+  .example-note { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+
+  .plot { position: relative; height: 190px; margin-top: 26px; }
+  .gl { position: absolute; left: 34px; right: 0; height: 0; border-top: 1px solid var(--grid); }
+  .gl.base { border-top-color: var(--axis); }
+  .gl span { position: absolute; left: -34px; width: 28px; text-align: right; transform: translateY(-50%); font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .bars { position: absolute; left: 34px; right: 0; top: 0; bottom: 0; display: flex; gap: 2px; }
+  .col { flex: 1; min-width: 0; position: relative; display: flex; align-items: flex-end; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer; }
+  .col:hover, .col[aria-pressed="true"] { background: var(--wash); }
+  .bar { display: block; width: 100%; max-width: 24px; height: var(--h); background: var(--accent); border-radius: 4px 4px 0 0; transition: height .3s; }
+  .val { position: absolute; left: 0; right: 0; bottom: calc(var(--h) + 4px); text-align: center; font-size: 11px; font-weight: 600; white-space: nowrap; visibility: hidden; }
+  .col[aria-pressed="true"] .val { visibility: visible; }
+  .is-example .bar { opacity: .35; }
+  .xaxis { display: flex; gap: 2px; margin-left: 34px; }
+  .xl { flex: 1; min-width: 0; padding-top: 6px; text-align: center; font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+  .xl.now { color: var(--ink); font-weight: 600; }
+  @media (max-width: 480px) { .xl:nth-child(odd) { visibility: hidden; } }
+
+  .table-wrap { margin-top: 12px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .list-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .list-head span { font-size: 12px; color: var(--ink-2); }
+  .sessions { list-style: none; margin: 8px 0 0; padding: 0; }
+  .sessions li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
+  .sessions .what { font-weight: 500; overflow-wrap: anywhere; }
+  .sessions .when { font-size: 12px; color: var(--ink-2); }
+  .sessions .dur { font: 600 15px var(--font-num); white-space: nowrap; }
+  .del { height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--ink-2); font-size: 12px; cursor: pointer; }
+  .del:hover { border-color: var(--line); color: var(--ink); }
+  .del.armed { color: var(--danger); border-color: var(--danger); font-weight: 600; }
+  .empty { color: var(--ink-2); padding: 18px 0; border-top: 1px solid var(--line); }
+  .more { margin-top: 8px; }
+
+  @media (prefers-reduced-motion: reduce) { .prog, .bar { transition: none; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+        <circle cx="13" cy="15" r="9.5" fill="var(--accent)"></circle>
+        <path d="M13 6.2c-1.2-2.3-3.6-3.2-5.6-2.4 1.1 1.8 3.2 2.7 5.6 2.4Zm0 0c1.2-2.3 3.6-3.2 5.6-2.4-1.1 1.8-3.2 2.7-5.6 2.4Z" fill="var(--teal)"></path>
+      </svg>
+      <h1>locked in or locked out</h1>
+    </div>
+    <span class="pill" id="backend-pill">Saved in this browser only</span>
+  </header>
+
+  <div id="notice" class="notice" role="status" hidden></div>
+  <div id="import-banner" class="notice" hidden>
+    <span id="import-text"></span>
+    <button type="button" id="import-btn" class="btn small">Add them to my account</button>
+  </div>
+
+  <main class="layout">
+    <!-- ===== Pomodoro timer ===== -->
+    <section class="timer" id="timer" data-mode="focus" aria-labelledby="timer-h">
+      <h2 id="timer-h" class="sr">Pomodoro timer</h2>
+      <div class="tabs" role="group" aria-label="Timer mode">
+        <button type="button" class="tab" data-mode="focus" aria-pressed="true">Focus</button>
+        <button type="button" class="tab" data-mode="break" aria-pressed="false">Break</button>
+      </div>
+
+      <div class="dial">
+        <svg viewBox="0 0 260 260" aria-hidden="true">
+          <circle class="track" cx="130" cy="130" r="116"></circle>
+          <circle class="prog" id="ring" cx="130" cy="130" r="116" transform="rotate(-90 130 130)"></circle>
+        </svg>
+        <div class="dial-text">
+          <div class="time" id="time" role="timer" aria-live="off">25:00</div>
+          <div class="round" id="round-text">Round 1</div>
+        </div>
+      </div>
+
+      <div>
+        <label for="timer-subject">What are you studying?</label>
+        <input type="text" id="timer-subject" maxlength="80" placeholder="e.g. Chemistry, chapter 4" list="subjects" autocomplete="off">
+      </div>
+
+      <div class="controls">
+        <button type="button" class="btn primary" id="start">Start</button>
+        <button type="button" class="btn" id="reset">Reset</button>
+        <button type="button" class="btn" id="skip">Skip</button>
+      </div>
+      <p class="status" id="timer-status" role="status" aria-live="polite"></p>
+
+      <details class="settings">
+        <summary>Timer settings</summary>
+        <div class="settings-grid">
+          <div><label for="set-focus">Focus (minutes)</label><input type="number" id="set-focus" min="1" max="180" inputmode="numeric"></div>
+          <div><label for="set-break">Break (minutes)</label><input type="number" id="set-break" min="1" max="60" inputmode="numeric"></div>
+        </div>
+        <div class="settings-checks">
+          <label class="check"><input type="checkbox" id="set-autolog"> Add timer minutes to the log when a focus round ends</label>
+          <label class="check"><input type="checkbox" id="set-sound"> Play a sound when a round ends</label>
+        </div>
+      </details>
+    </section>
+
+    <!-- ===== Study log ===== -->
+    <section class="log" aria-labelledby="log-h">
+      <h2 id="log-h">Study log</h2>
+
+      <form class="add" id="add-form" novalidate>
+        <div class="add-row">
+          <div class="what">
+            <label for="f-what">What did you study?</label>
+            <input type="text" id="f-what" maxlength="80" placeholder="e.g. Essay draft, maths past paper" list="subjects" autocomplete="off">
+          </div>
+          <div>
+            <label for="f-min">Minutes <span class="hint" id="min-hint">(auto)</span></label>
+            <input type="number" id="f-min" min="1" max="720" inputmode="numeric" placeholder="45" value="0" readonly>
+          </div>
+          <div>
+            <label for="f-date">Date <span class="hint">(blank = today)</span></label>
+            <input type="date" id="f-date">
+          </div>
+          <div class="go"><button type="submit" class="btn primary" style="width:100%">Add to log</button></div>
+        </div>
+        <div class="chips">
+          <span class="hint-text" id="auto-hint">Minutes count up from your focus timer, so there is nothing to type.</span>
+          <span class="chips" id="manual-chips" role="group" aria-label="Quick durations" hidden>
+            <span class="hint-text">Quick pick:</span>
+            <button type="button" class="chip" data-min="15">15m</button>
+            <button type="button" class="chip" data-min="25">25m</button>
+            <button type="button" class="chip" data-min="45">45m</button>
+            <button type="button" class="chip" data-min="60">1h</button>
+            <button type="button" class="chip" data-min="90">1h 30m</button>
+            <button type="button" class="chip" data-min="120">2h</button>
+          </span>
+          <button type="button" class="linkbtn" id="min-mode">Studied without the timer? Enter minutes by hand</button>
+        </div>
+        <p class="msg" id="form-msg" role="status" aria-live="polite"></p>
+      </form>
+
+      <div class="stats" aria-label="Totals">
+        <div class="stat"><div class="k">Today</div><div class="v" id="st-today">0m</div></div>
+        <div class="stat"><div class="k">This week</div><div class="v" id="st-week">0m</div></div>
+        <div class="stat"><div class="k">All time</div><div class="v" id="st-all">0m</div></div>
+      </div>
+
+      <section class="chart-card" aria-labelledby="chart-h">
+        <div class="chart-head">
+          <div>
+            <h3 id="chart-h">Hours studied per week</h3>
+            <p>Last 8 weeks, Monday to Sunday</p>
+          </div>
+          <div class="seg" role="group" aria-label="Chart view">
+            <button type="button" id="view-chart" aria-pressed="true">Chart</button>
+            <button type="button" id="view-table" aria-pressed="false">Table</button>
+          </div>
+        </div>
+        <p class="readout" id="readout" aria-live="polite"></p>
+        <p class="example-note" id="example-note" hidden>Example data. Your first logged session replaces it.</p>
+        <div id="chart-wrap">
+          <div id="chart" class="chart" role="group" aria-label="Hours studied per week, select a week for details"></div>
+        </div>
+        <div id="table-wrap" class="table-wrap" hidden>
+          <table>
+            <thead><tr><th scope="col">Week starting</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Sessions</th></tr></thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="list-h">
+        <div class="list-head"><h2 id="list-h">Sessions</h2><span id="list-count"></span></div>
+        <ul class="sessions" id="log-list"></ul>
+        <button type="button" class="btn small more" id="show-all" hidden>Show all sessions</button>
+      </section>
+    </section>
+  </main>
+
+  <datalist id="subjects"></datalist>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+
+  /*PURE-START*/
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const parseYmd = (s) => { const p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+  // Weeks run Monday to Sunday.
+  const startOfWeek = (d) => {
+    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+    return x;
+  };
+  const fmtDur = (min) => {
+    let h = Math.floor(min / 60), m = Math.round(min - h * 60);
+    if (m === 60) { h += 1; m = 0; }
+    if (h && m) return h + 'h ' + m + 'm';
+    if (h) return h + 'h';
+    return m + 'm';
+  };
+  const fmtHours = (min) => (Math.round(min / 6) / 10) + 'h';
+  // Whole minutes in a span of milliseconds, forgiving up to one second short of a minute.
+  const minsFrom = (ms) => Math.floor((ms + 1000) / 60000);
+  const timeText = (secs) => {
+    const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+    return h ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
+  };
+  const niceScale = (maxHours) => {
+    const m = Math.max(maxHours, 1);
+    const steps = [0.5, 1, 2, 5, 10, 20, 50, 100];
+    let step = steps[steps.length - 1];
+    for (let i = 0; i < steps.length; i++) { if (m / steps[i] <= 4) { step = steps[i]; break; } }
+    const top = Math.max(1, Math.ceil(m / step - 1e-9) * step);
+    const ticks = [];
+    for (let v = 0; v <= top + 1e-9; v += step) ticks.push(Math.round(v * 10) / 10);
+    return { top: top, ticks: ticks, step: step };
+  };
+  const weekBuckets = (entries, now, weeks) => {
+    const cur = startOfWeek(now);
+    const buckets = [];
+    for (let i = weeks - 1; i >= 0; i--) {
+      const s = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() - 7 * i);
+      buckets.push({ start: s, key: ymd(s), minutes: 0, count: 0, current: i === 0 });
+    }
+    const map = {};
+    buckets.forEach((b) => { map[b.key] = b; });
+    entries.forEach((e) => {
+      const b = map[ymd(startOfWeek(parseYmd(e.date)))];
+      if (b) { b.minutes += e.minutes; b.count += 1; }
+    });
+    return buckets;
+  };
+  /*PURE-END*/
+
+  /* ---------- browser storage helpers (per-viewer conveniences) ---------- */
+  const LS_SESSIONS = 'studydesk.sessions.v1', LS_SETTINGS = 'studydesk.settings.v1', LS_SUBJECT = 'studydesk.subject.v1', LS_PENDING = 'studydesk.pending.v1';
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+  /* ---------- settings ---------- */
+  const DEFAULTS = { focus: 25, break: 5, autolog: true, sound: true };
+  const clampInt = (v, min, max, fb) => { const n = parseInt(v, 10); return isFinite(n) ? Math.min(max, Math.max(min, n)) : fb; };
+  const sanitize = (o) => ({
+    focus: clampInt(o.focus, 1, 180, DEFAULTS.focus),
+    break: clampInt(o.break, 1, 60, DEFAULTS.break),
+    autolog: !!o.autolog,
+    sound: !!o.sound
+  });
+  let settings = (() => {
+    let saved = null;
+    try { saved = JSON.parse(lsGet(LS_SETTINGS) || 'null'); } catch (e) {}
+    // Settings saved before there was a single Break mode carried a short-break length.
+    if (saved && saved.short && !saved.break) saved.break = saved.short;
+    return sanitize(Object.assign({}, DEFAULTS, saved || {}));
+  })();
+
+  /* ---------- log storage: Claude account (db) when available, else this browser ---------- */
+  const state = { entries: [], backend: 'local', loading: false, sel: null, view: 'chart', showAll: false, manual: false };
+  let cloudCol = null;
+  let localOnly = [];
+
+  const validEntry = (e) => e && typeof e.id === 'string' && typeof e.subject === 'string' &&
+    isFinite(e.minutes) && typeof e.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date);
+  const loadLocal = () => {
+    try { const a = JSON.parse(lsGet(LS_SESSIONS) || '[]'); return Array.isArray(a) ? a.filter(validEntry) : []; }
+    catch (e) { return []; }
+  };
+  const saveLocal = (list) => lsSet(LS_SESSIONS, JSON.stringify(list));
+  const newId = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  let noticeTimer = null;
+  function showNotice(msg) {
+    const el = $('notice');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { el.hidden = true; }, 9000);
+  }
+
+  async function addEntry(entry) {
+    if (state.backend === 'cloud' && cloudCol) {
+      try { await cloudCol.doc(entry.id).set(entry); return true; }
+      catch (e) { showNotice('Could not save to your account. Please try again.'); return false; }
+    }
+    state.entries = [entry].concat(state.entries);
+    saveLocal(state.entries);
+    render();
+    return true;
+  }
+
+  async function deleteEntry(id) {
+    if (state.backend === 'cloud' && cloudCol) {
+      try { await cloudCol.doc(id).delete(); } catch (e) { showNotice('Could not delete that session. Please try again.'); }
+      return;
+    }
+    state.entries = state.entries.filter((e) => e.id !== id);
+    saveLocal(state.entries);
+    render();
+  }
+
+  async function initCloud() {
+    try {
+      if (!window.claude || !window.claude.use) return;
+      const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+      if (!db || !user) return;
+      const uid = await user.id();
+      if (!uid) return;
+      localOnly = loadLocal();
+      cloudCol = db.doc('data/users/' + uid + '/study').collection('sessions');
+      state.backend = 'cloud';
+      state.loading = true;
+      state.entries = [];
+      render();
+      const slow = setTimeout(() => {
+        if (state.loading) { state.loading = false; showNotice('Your saved log is taking a while to load. It will appear when it arrives.'); render(); }
+      }, 10000);
+      cloudCol.limit(1000).onSnapshot((snap) => {
+        state.entries = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id })).filter(validEntry);
+        if (!snap.metadata.fromCache || snap.docs.length > 0) { state.loading = false; clearTimeout(slow); }
+        if (!snap.metadata.fromCache && localOnly.length) {
+          $('import-text').textContent = localOnly.length + ' session' + (localOnly.length > 1 ? 's are' : ' is') + ' saved only in this browser.';
+          $('import-banner').hidden = false;
+        }
+        render();
+      }, () => {
+        clearTimeout(slow);
+        state.backend = 'local';
+        state.loading = false;
+        state.entries = loadLocal();
+        cloudCol = null;
+        showNotice('Lost the connection to your account. Showing the copy saved in this browser.');
+        render();
+      });
+    } catch (e) { /* stay with browser storage */ }
+  }
+
+  $('import-btn').addEventListener('click', async () => {
+    if (!cloudCol || !localOnly.length) return;
+    const btn = $('import-btn');
+    btn.disabled = true;
+    let done = 0;
+    try {
+      for (const e of localOnly) { await cloudCol.doc(e.id).set(e); done++; }
+      saveLocal([]);
+      localOnly = [];
+      $('import-banner').hidden = true;
+      showNotice('Added ' + done + ' session' + (done > 1 ? 's' : '') + ' to your account.');
+    } catch (err) {
+      showNotice('Could not add every session. Try again.');
+      btn.disabled = false;
+    }
+  });
+
+  /* ---------- date + list formatting ---------- */
+  const shortDate = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  function relDate(s) {
+    const d = parseYmd(s), now = new Date();
+    const today = ymd(now);
+    const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    if (s === today) return 'Today';
+    if (s === ymd(y)) return 'Yesterday';
+    const opts = { weekday: 'short', day: 'numeric', month: 'short' };
+    if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+    return d.toLocaleDateString(undefined, opts);
+  }
+  const sortEntries = (a, b) => (a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : (a.date < b.date ? 1 : -1));
+
+  /* ---------- rendering: stats, chart, list ---------- */
+  function renderStats() {
+    const today = ymd(new Date());
+    let t = 0, all = 0;
+    state.entries.forEach((e) => { all += e.minutes; if (e.date === today) t += e.minutes; });
+    const wk = weekBuckets(state.entries, new Date(), 8);
+    $('st-today').textContent = fmtDur(t);
+    $('st-week').textContent = fmtDur(wk[wk.length - 1].minutes);
+    $('st-all').textContent = fmtDur(all);
+  }
+
+  const EXAMPLE_MIN = [210, 300, 240, 450, 360, 480, 330, 120];
+
+  function readoutText(b, example) {
+    const end = new Date(b.start.getFullYear(), b.start.getMonth(), b.start.getDate() + 6);
+    const head = (b.current ? 'This week' : 'Week of ' + shortDate(b.start)) + ' (' + shortDate(b.start) + ' to ' + shortDate(end) + ')';
+    let body;
+    if (example) body = fmtDur(b.minutes) + ' (example)';
+    else if (!b.minutes) body = 'nothing logged';
+    else body = fmtDur(b.minutes) + ' across ' + b.count + ' session' + (b.count > 1 ? 's' : '');
+    return head + ': ' + body;
+  }
+
+  function renderChart() {
+    const example = !state.loading && state.entries.length === 0;
+    const buckets = weekBuckets(example ? [] : state.entries, new Date(), 8);
+    if (example) buckets.forEach((b, i) => { b.minutes = EXAMPLE_MIN[i]; });
+    if (state.sel == null || state.sel >= buckets.length) state.sel = buckets.length - 1;
+
+    const scale = niceScale(Math.max.apply(null, buckets.map((b) => b.minutes / 60)));
+    const chart = $('chart');
+    chart.innerHTML = '';
+    chart.className = 'chart' + (example ? ' is-example' : '');
+    $('example-note').hidden = !example;
+
+    const plot = document.createElement('div');
+    plot.className = 'plot';
+    scale.ticks.forEach((t) => {
+      const g = document.createElement('div');
+      g.className = 'gl' + (t === 0 ? ' base' : '');
+      g.style.bottom = (t / scale.top * 100) + '%';
+      const s = document.createElement('span');
+      s.textContent = t === 0 ? '0' : t + 'h';
+      g.appendChild(s);
+      plot.appendChild(g);
+    });
+
+    const bars = document.createElement('div');
+    bars.className = 'bars';
+    const select = (i) => {
+      state.sel = i;
+      Array.prototype.forEach.call(bars.children, (c, j) => c.setAttribute('aria-pressed', j === i ? 'true' : 'false'));
+      $('readout').textContent = readoutText(buckets[i], example);
+    };
+    buckets.forEach((b, i) => {
+      const col = document.createElement('button');
+      col.type = 'button';
+      col.className = 'col';
+      col.style.setProperty('--h', (b.minutes / 60 / scale.top * 100) + '%');
+      col.setAttribute('aria-pressed', i === state.sel ? 'true' : 'false');
+      col.setAttribute('aria-label', readoutText(b, example));
+      const val = document.createElement('span');
+      val.className = 'val';
+      val.textContent = fmtHours(b.minutes);
+      const bar = document.createElement('span');
+      bar.className = 'bar';
+      col.appendChild(val);
+      col.appendChild(bar);
+      col.addEventListener('mouseenter', () => select(i));
+      col.addEventListener('focus', () => select(i));
+      col.addEventListener('click', () => select(i));
+      bars.appendChild(col);
+    });
+    plot.appendChild(bars);
+    chart.appendChild(plot);
+
+    const x = document.createElement('div');
+    x.className = 'xaxis';
+    buckets.forEach((b) => {
+      const l = document.createElement('span');
+      l.className = 'xl' + (b.current ? ' now' : '');
+      l.textContent = shortDate(b.start);
+      x.appendChild(l);
+    });
+    chart.appendChild(x);
+    $('readout').textContent = readoutText(buckets[state.sel], example);
+
+    const body = $('table-body');
+    body.innerHTML = '';
+    buckets.slice().reverse().forEach((b) => {
+      const tr = document.createElement('tr');
+      const c1 = document.createElement('td'), c2 = document.createElement('td'), c3 = document.createElement('td');
+      c1.textContent = shortDate(b.start) + (b.current ? ' (this week)' : '');
+      c2.className = 'num'; c3.className = 'num';
+      c2.textContent = (Math.round(b.minutes / 6) / 10).toFixed(1);
+      c3.textContent = example ? '-' : String(b.count);
+      tr.appendChild(c1); tr.appendChild(c2); tr.appendChild(c3);
+      body.appendChild(tr);
+    });
+  }
+
+  function renderList() {
+    const ul = $('log-list');
+    ul.innerHTML = '';
+    const showAll = $('show-all');
+    showAll.hidden = true;
+    const emptyRow = (text) => {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.style.display = 'block';
+      li.textContent = text;
+      ul.appendChild(li);
+    };
+    if (state.loading) { $('list-count').textContent = ''; emptyRow('Loading your log...'); return; }
+    const sorted = state.entries.slice().sort(sortEntries);
+    $('list-count').textContent = sorted.length ? sorted.length + ' logged' : '';
+    if (!sorted.length) { emptyRow('Nothing logged yet. Finish a focus round or add a session above.'); return; }
+    const shown = state.showAll ? sorted : sorted.slice(0, 30);
+    shown.forEach((e) => {
+      const li = document.createElement('li');
+      const left = document.createElement('div');
+      const what = document.createElement('div');
+      what.className = 'what';
+      what.textContent = e.subject;
+      const when = document.createElement('div');
+      when.className = 'when';
+      when.textContent = relDate(e.date) + (e.source === 'timer' ? ' · timer' : '');
+      left.appendChild(what); left.appendChild(when);
+      const dur = document.createElement('div');
+      dur.className = 'dur';
+      dur.textContent = fmtDur(e.minutes);
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'del';
+      del.textContent = 'Delete';
+      del.setAttribute('aria-label', 'Delete ' + e.subject + ', ' + fmtDur(e.minutes));
+      let armed = false, t = null;
+      del.addEventListener('click', () => {
+        if (!armed) {
+          armed = true;
+          del.textContent = 'Confirm delete';
+          del.classList.add('armed');
+          t = setTimeout(() => { armed = false; del.textContent = 'Delete'; del.classList.remove('armed'); }, 3000);
+        } else {
+          clearTimeout(t);
+          deleteEntry(e.id);
+        }
+      });
+      li.appendChild(left); li.appendChild(dur); li.appendChild(del);
+      ul.appendChild(li);
+    });
+    if (sorted.length > 30 && !state.showAll) { showAll.hidden = false; showAll.textContent = 'Show all ' + sorted.length + ' sessions'; }
+  }
+
+  function renderSubjects() {
+    const dl = $('subjects');
+    const seen = {}, names = [];
+    state.entries.slice().sort(sortEntries).forEach((e) => {
+      const k = e.subject.toLowerCase();
+      if (!seen[k] && names.length < 30) { seen[k] = 1; names.push(e.subject); }
+    });
+    dl.innerHTML = '';
+    names.forEach((n) => { const o = document.createElement('option'); o.value = n; dl.appendChild(o); });
+  }
+
+  function render() {
+    $('backend-pill').textContent = state.backend === 'cloud' ? 'Saved to your Claude account' : 'Saved in this browser only';
+    renderStats();
+    renderChart();
+    renderList();
+    renderSubjects();
+  }
+
+  $('show-all').addEventListener('click', () => { state.showAll = true; renderList(); });
+  $('view-chart').addEventListener('click', () => setView('chart'));
+  $('view-table').addEventListener('click', () => setView('table'));
+  function setView(v) {
+    state.view = v;
+    $('view-chart').setAttribute('aria-pressed', v === 'chart' ? 'true' : 'false');
+    $('view-table').setAttribute('aria-pressed', v === 'table' ? 'true' : 'false');
+    $('chart-wrap').hidden = v !== 'chart';
+    $('table-wrap').hidden = v !== 'table';
+  }
+
+  /* ---------- manual log form ---------- */
+  const formMsg = $('form-msg');
+  function formError(text, field) { formMsg.textContent = text; formMsg.className = 'msg err'; if (field) field.focus(); }
+  document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => { $('f-min').value = c.getAttribute('data-min'); }));
+  // Minutes in the form come from the timer unless the person switches to typing them.
+  function setManual(on) {
+    state.manual = on;
+    $('f-min').readOnly = !on;
+    $('min-hint').textContent = on ? '(by hand)' : '(auto)';
+    $('auto-hint').hidden = on;
+    $('manual-chips').hidden = !on;
+    $('min-mode').textContent = on ? 'Use the timer minutes instead' : 'Studied without the timer? Enter minutes by hand';
+    formMsg.className = 'msg';
+    formMsg.textContent = '';
+    if (on) { $('f-min').value = ''; $('f-min').focus(); } else { renderFormMinutes(); }
+  }
+  $('min-mode').addEventListener('click', () => setManual(!state.manual));
+
+  $('add-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const subject = $('f-what').value.trim();
+    const today = ymd(new Date());
+    const date = $('f-date').value || today;
+    if (!subject) return formError('Add what you studied.', $('f-what'));
+    let minutes;
+    if (state.manual) {
+      minutes = parseInt($('f-min').value, 10);
+      if (!isFinite(minutes) || minutes < 1 || minutes > 720) return formError('Enter a duration between 1 and 720 minutes.', $('f-min'));
+    } else {
+      minutes = minsFrom(unloggedMs());
+      if (minutes < 1) return formError('No focus time to add yet. Run the timer, or enter minutes by hand.', $('min-mode'));
+    }
+    if (date > today) return formError('That date is in the future.', $('f-date'));
+    const ok = await addEntry({ id: newId(), subject: subject, minutes: minutes, date: date, createdAt: Date.now(), source: state.manual ? 'manual' : 'timer' });
+    if (ok) {
+      if (!state.manual) { timer.loggedMs += minutes * 60000; savePending(); }
+      formMsg.className = 'msg';
+      formMsg.textContent = 'Logged ' + fmtDur(minutes) + ' of ' + subject + '.';
+      $('f-date').value = '';
+      if (state.manual) $('f-min').value = '';
+      renderTimer();
+    }
+  });
+
+  /* ---------- Pomodoro timer ---------- */
+  const MODES = { focus: 'Focus', break: 'Break' };
+  const CIRC = 728.85;
+  const modeMs = (m) => settings[m] * 60000;
+  // bankedMs: focus time from finished stretches. loggedMs: how much of it is already in the log.
+  // Focus time that is not yet logged = banked - logged + the current round so far.
+  const timer = { mode: 'focus', total: modeMs('focus'), remaining: modeMs('focus'), running: false, endAt: 0, cycle: 0, iv: null, bankedMs: 0, loggedMs: 0 };
+  let audioCtx = null;
+  {
+    const p = parseInt(lsGet(LS_PENDING) || '0', 10);
+    if (isFinite(p) && p > 0) timer.bankedMs = p;
+  }
+  function unloggedMs() {
+    const current = timer.mode === 'focus' ? timer.total - timer.remaining : 0;
+    return Math.max(0, timer.bankedMs - timer.loggedMs + current);
+  }
+  function savePending() { lsSet(LS_PENDING, String(Math.max(0, Math.round(timer.bankedMs - timer.loggedMs)))); }
+  function renderFormMinutes() { if (!state.manual) $('f-min').value = String(minsFrom(unloggedMs())); }
+
+  function beep() {
+    if (!settings.sound) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const t = audioCtx.currentTime;
+      [0, 0.28, 0.56].forEach((o) => {
+        const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+        osc.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, t + o);
+        g.gain.exponentialRampToValueAtTime(0.25, t + o + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + o + 0.22);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(t + o); osc.stop(t + o + 0.24);
+      });
+    } catch (e) { /* sound is optional */ }
+  }
+
+  function renderTimer() {
+    const secs = Math.ceil(timer.remaining / 1000);
+    const timeEl = $('time');
+    timeEl.textContent = timeText(secs);
+    timeEl.classList.toggle('small', timeEl.textContent.length > 5);
+    const frac = timer.total ? timer.remaining / timer.total : 0;
+    $('ring').style.strokeDashoffset = String(CIRC * (1 - frac));
+    $('ring').style.visibility = timer.remaining <= 0 ? 'hidden' : 'visible';
+    $('timer').setAttribute('data-mode', timer.mode);
+    document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-pressed', b.getAttribute('data-mode') === timer.mode ? 'true' : 'false'));
+    $('round-text').textContent = timer.mode === 'focus' ? 'Round ' + (timer.cycle + 1) : MODES[timer.mode];
+    $('start').textContent = timer.running ? 'Pause' : (timer.remaining < timer.total ? 'Resume' : 'Start');
+    renderFormMinutes();
+  }
+
+  function setStatus(t) { $('timer-status').textContent = t; }
+
+  function setMode(m) {
+    clearInterval(timer.iv);
+    // Whatever was focused so far in this round still counts as study time.
+    if (timer.mode === 'focus') timer.bankedMs += timer.total - timer.remaining;
+    timer.running = false;
+    timer.mode = m;
+    timer.total = timer.remaining = modeMs(m);
+    savePending();
+    renderTimer();
+  }
+
+  function tick() {
+    if (!timer.running) return;
+    timer.remaining = Math.max(0, timer.endAt - Date.now());
+    renderTimer();
+    if (timer.remaining <= 0) complete();
+  }
+
+  function startPause() {
+    if (timer.running) {
+      timer.remaining = Math.max(0, timer.endAt - Date.now());
+      timer.running = false;
+      clearInterval(timer.iv);
+      setStatus('Paused.');
+    } else {
+      if (timer.remaining <= 0) timer.remaining = timer.total;
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) {}
+      timer.endAt = Date.now() + timer.remaining;
+      timer.running = true;
+      timer.iv = setInterval(tick, 250);
+      setStatus(timer.mode === 'focus' ? 'Focus. Stay with it.' : 'Break time. Step away from the screen.');
+    }
+    renderTimer();
+  }
+
+  async function complete() {
+    clearInterval(timer.iv);
+    timer.running = false;
+    beep();
+    if (timer.mode === 'focus') {
+      timer.cycle += 1;
+      setMode('break'); // also banks the finished round
+      let msg = 'Focus round done.';
+      if (settings.autolog) {
+        const minutes = minsFrom(unloggedMs());
+        if (minutes >= 1) {
+          const subject = $('timer-subject').value.trim() || 'Focus session';
+          const ok = await addEntry({ id: newId(), subject: subject, minutes: minutes, date: ymd(new Date()), createdAt: Date.now(), source: 'timer' });
+          if (ok) {
+            timer.loggedMs += minutes * 60000;
+            savePending();
+            renderTimer();
+            msg += ' Logged ' + fmtDur(minutes) + ' of ' + subject + '.';
+          } else {
+            msg += ' It could not be logged yet. The minutes are waiting in the log form.';
+          }
+        }
+      } else {
+        msg += ' Its minutes are waiting in the log form.';
+      }
+      setStatus(msg + ' Break next. Press Start when ready.');
+    } else {
+      setMode('focus');
+      setStatus('Break over. Press Start when you are ready to focus.');
+    }
+  }
+
+  $('start').addEventListener('click', startPause);
+  const COUNTS = ' The time you already focused still counts toward your log minutes.';
+  $('reset').addEventListener('click', () => {
+    const had = timer.mode === 'focus' && timer.total - timer.remaining >= 60000;
+    setMode(timer.mode);
+    setStatus(had ? 'Reset.' + COUNTS : '');
+  });
+  $('skip').addEventListener('click', () => {
+    const had = timer.mode === 'focus' && timer.total - timer.remaining >= 60000;
+    setMode(timer.mode === 'focus' ? 'break' : 'focus');
+    setStatus(had ? 'Skipped.' + COUNTS : '');
+  });
+  document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+    const m = b.getAttribute('data-mode');
+    if (m === timer.mode) return;
+    if (timer.running) { setStatus('Pause the timer before switching modes.'); return; }
+    setMode(m);
+    setStatus('');
+  }));
+
+  /* timer settings */
+  function fillSettings() {
+    $('set-focus').value = settings.focus;
+    $('set-break').value = settings.break;
+    $('set-autolog').checked = settings.autolog;
+    $('set-sound').checked = settings.sound;
+  }
+  function readSettings() {
+    const prevTotal = timer.total, prevRemaining = timer.remaining;
+    settings = sanitize({
+      focus: $('set-focus').value, break: $('set-break').value,
+      autolog: $('set-autolog').checked, sound: $('set-sound').checked
+    });
+    lsSet(LS_SETTINGS, JSON.stringify(settings));
+    fillSettings();
+    if (!timer.running && prevRemaining === prevTotal) { timer.total = timer.remaining = modeMs(timer.mode); }
+    renderTimer();
+  }
+  ['set-focus', 'set-break', 'set-autolog', 'set-sound'].forEach((id) => $(id).addEventListener('change', readSettings));
+
+  // The timer and the log form share one subject, so it only needs typing once.
+  const subjEl = $('timer-subject'), whatEl = $('f-what');
+  subjEl.value = whatEl.value = lsGet(LS_SUBJECT) || '';
+  subjEl.addEventListener('input', () => { whatEl.value = subjEl.value; lsSet(LS_SUBJECT, subjEl.value); });
+  whatEl.addEventListener('input', () => { subjEl.value = whatEl.value; lsSet(LS_SUBJECT, whatEl.value); });
+
+  /* ---------- start up ---------- */
+  state.entries = loadLocal();
+  fillSettings();
+  renderTimer();
+  render();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); render(); } });
+  initCloud();
+})();
+</script>
+</body>
+</html>
